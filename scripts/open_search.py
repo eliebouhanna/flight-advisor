@@ -4,19 +4,10 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from flight_advisor.google_flights import build_search_url
+from flight_advisor.google_flights import build_search_url, reject_cookies
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCREENSHOT_PATH = REPO_ROOT / "data" / "screenshots" / "tokyo.png"
-
-
-def reject_cookies(page):
-    button = page.get_by_role("button", name="Reject all")
-    if button.count() > 0:
-        button.first.click()
-        print("Cookie banner rejected")
-    else:
-        print("No cookie banner")
 
 
 def main():
