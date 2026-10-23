@@ -25,13 +25,14 @@ def main ():
             destination TEXT NOT NULL,
             departure_date TEXT NOT NULL,
             observed_at TEXT NOT NULL,
-            price_eur REAL NOT NULL
+            price_eur REAL NOT NULL,
+            UNIQUE (destination, departure_date, observed_at)
         )
         """
     )
 
     connection.executemany(
-        "INSERT INTO prices (destination, departure_date, observed_at, price_eur) "
+        "INSERT OR IGNORE INTO prices (destination, departure_date, observed_at, price_eur) "
         "VALUES (?, ?, ?, ?)",
         FAKE_PRICES,
     )
@@ -42,6 +43,29 @@ def main ():
     ).fetchall()
     for row in rows:
         print(row)
+
+    print()
+    print("Tokyo only:")
+    tokyo_rows = connection.execute(
+        "SELECT observed_at, price_eur FROM prices "
+        "WHERE destination = ? ORDER BY observed_at",
+        ("Tokyo",),
+    ).fetchall()
+    for observed_at, price in tokyo_rows:
+        print(observed_at, price)
+
+    print()
+    print("Stats by destination:")
+    stats = connection.execute(
+        """
+        SELECT destination, COUNT(*), MIN(price_eur), ROUND(AVG(price_eur), 1)
+        FROM prices 
+        GROUP BY destination
+        ORDER BY MIN(price_eur)
+        """
+    ).fetchall()
+    for destination, count, min_price, avg_price in stats : 
+        print (f"{destination}: {count} prices, min {min_price} EUR, average {avg_price} EUR")
 
     connection.close()
 
