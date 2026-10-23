@@ -31,6 +31,13 @@ def main():
         page.wait_for_load_state("networkidle")
         page.screenshot(path=SCREENSHOT_PATH, full_page=True)
         print("Screenshot saved:", SCREENSHOT_PATH)
+
+        text = page.inner_text("body")
+        euro_lines = [line for line in text.splitlines() if "€" in line]
+        print (len(euro_lines), "lines with a price")
+        for line in euro_lines[:10]:
+            print (line)
+            
         browser.close()
 
 
