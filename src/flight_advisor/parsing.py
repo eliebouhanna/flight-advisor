@@ -70,3 +70,7 @@ def parse_label(label):
         arrival_time=arrival_time,
         duration_minutes=parse_duration_minutes(label),
         raw_label=label,)
+
+def parse_labels(labels):
+    unique_labels = list(dict.fromkeys(labels))
+    return [parse_label(label) for label in unique_labels]
