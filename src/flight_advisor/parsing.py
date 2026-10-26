@@ -4,19 +4,29 @@ import re
 
 from datetime import datetime
 
+from dataclasses import dataclass
+
 PRICE_PATTERN = re.compile(r"From (\d+) euros")
 STOPS_PATTERN = re.compile(r"(\d+) stops? flight")
 AIRLINES_PATTERN = re.compile(r"flight with (.+?)\. Leaves")
 TIME_PATTERN = re.compile(r"at (\d{1,2}:\d{2})\s([AP]M) on")
 DURATION_PATTERN = re.compile(r"Total duration (\d+) hr(?: (\d+) min)?")
 
+@dataclass
+class Offer :
+    price_eur: float | None
+    airlines: list[str]
+    stops: int | None
+    departure_time: str | None
+    arrival_time: str | None
+    duration_minutes: int | None
+    raw_label: str
 
 def parse_price(label):
     match = PRICE_PATTERN.search(label)
     if match is None:
         return None
     return float(match.group(1))
-
 
 def parse_stops(label):
     if "Nonstop" in label:
@@ -49,3 +59,14 @@ def parse_duration_minutes(label):
     hours = int(match.group(1))
     minutes = int(match.group(2) or 0)
     return hours * 60 + minutes
+
+def parse_label(label):
+    departure_time, arrival_time = parse_times(label)
+    return Offer(
+        price_eur=parse_price(label),
+        airlines=parse_airlines(label),
+        stops=parse_stops(label),
+        departure_time=departure_time,
+        arrival_time=arrival_time,
+        duration_minutes=parse_duration_minutes(label),
+        raw_label=label,)
