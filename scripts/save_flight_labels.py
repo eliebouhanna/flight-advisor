@@ -25,7 +25,7 @@ def main():
         labels = [flight.get_attribute("aria-label") for flight in flights.all()]
         browser.close()
 
-    OUTPUT_PATH.write_text("\n".join(labels), encoding="utf-8")
+    OUTPUT_PATH.write_text("\n".join(labels) + "\n", encoding="utf-8", newline="\n")
     print(len(labels), "flights saved to", OUTPUT_PATH)
     for label in labels[:3]:
         print(label)
