@@ -1,8 +1,10 @@
-"""Run one search per destination and save the results in the database."""
+"""Run one search per destination and departure date, and save the results in the database."""
 
+import argparse
 import logging
 import random
 import time
+from datetime import date, timedelta
 from pathlib import Path
 
 from flight_advisor.connectors import GoogleFlightsConnector
@@ -10,8 +12,7 @@ from flight_advisor.db import connect, save_search
 
 ORIGIN = "CDG"
 DESTINATIONS = ["SIN", "JFK", "NRT", "HKG", "TLV", "YUL"]
-DEPARTURE_DATE = "2027-03-15"
-
+HOLIDAY_DATES = [(2, 20), (4, 6), (7, 1), (8, 1), (10, 18), (12, 23)]
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LOG_PATH = REPO_ROOT / "data" / "logs" / "collect.log"
 FAILURE_DIR = REPO_ROOT / "data" / "failures"
@@ -27,6 +28,30 @@ def setup_logging():
     )
 
 
+def departure_dates(today, min_days=7):
+    dates = []
+    for month, day in HOLIDAY_DATES:
+        candidate = date(today.year, month, day)
+        if candidate - today < timedelta(days=min_days):
+            candidate = date(today.year + 1, month, day)
+        dates.append(candidate.isoformat())
+    return sorted(dates)
+
+
+def build_plan(today):
+    plan = [(destination, departure_date) for destination in DESTINATIONS for departure_date in departure_dates(today)]
+    random.shuffle(plan)
+    return plan
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Collect flight prices.")
+    parser.add_argument("--headless", action="store_true", help="run the browser without a window")
+    parser.add_argument("--limit", type=int, default=None, help="maximum number of searches")
+    parser.add_argument("--dry-run", action="store_true", help="print the plan without searching")
+    return parser.parse_args()
+
+
 def search_with_retry(connector, destination, departure_date, attempts=2):
     for attempt in range(1, attempts + 1):
         try:
@@ -39,20 +64,26 @@ def search_with_retry(connector, destination, departure_date, attempts=2):
 
 
 def main():
+    args = parse_args()
     setup_logging()
-    logger.info("Collection started")
-    connector = GoogleFlightsConnector(headless=False, failure_dir=FAILURE_DIR)
+    plan = build_plan(date.today())[: args.limit]
+    logger.info("Collection started: %d searches planned", len(plan))
+    if args.dry_run:
+        for destination, departure_date in plan:
+            print(destination, departure_date)
+        return
+    connector = GoogleFlightsConnector(headless=args.headless, failure_dir=FAILURE_DIR)
     connection = connect()
-    for destination in DESTINATIONS:
+    for destination, departure_date in plan:
         try:
-            offers = search_with_retry(connector, destination, DEPARTURE_DATE)
+            offers = search_with_retry(connector, destination, departure_date)
             status = "ok"
         except Exception:
-            logger.exception("%s: search failed", destination)
+            logger.exception("%s %s: search failed", destination, departure_date)
             offers = []
             status = "error"
-        save_search(connection, connector.name, ORIGIN, destination, DEPARTURE_DATE, "FR", "EUR", offers, status)
-        logger.info("%s: %d offers (%s)", destination, len(offers), status)
+        save_search(connection, connector.name, ORIGIN, destination, departure_date, "FR", "EUR", offers, status)
+        logger.info("%s %s: %d offers (%s)", destination, departure_date, len(offers), status)
         time.sleep(random.uniform(10, 20))
     logger.info("Collection finished")
     connection.close()
