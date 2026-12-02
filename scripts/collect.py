@@ -14,6 +14,7 @@ DEPARTURE_DATE = "2027-03-15"
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LOG_PATH = REPO_ROOT / "data" / "logs" / "collect.log"
+FAILURE_DIR = REPO_ROOT / "data" / "failures"
 logger = logging.getLogger("collect")
 
 
@@ -26,14 +27,25 @@ def setup_logging():
     )
 
 
+def search_with_retry(connector, destination, departure_date, attempts=2):
+    for attempt in range(1, attempts + 1):
+        try:
+            return connector.search(ORIGIN, destination, departure_date)
+        except Exception:
+            if attempt == attempts:
+                raise
+            logger.warning("%s %s: attempt %d failed, retrying", destination, departure_date, attempt)
+            time.sleep(random.uniform(60, 120))
+
+
 def main():
     setup_logging()
     logger.info("Collection started")
-    connector = GoogleFlightsConnector(headless=False)
+    connector = GoogleFlightsConnector(headless=False, failure_dir=FAILURE_DIR)
     connection = connect()
     for destination in DESTINATIONS:
         try:
-            offers = connector.search(ORIGIN, destination, DEPARTURE_DATE)
+            offers = search_with_retry(connector, destination, DEPARTURE_DATE)
             status = "ok"
         except Exception:
             logger.exception("%s: search failed", destination)
