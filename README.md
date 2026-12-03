@@ -1,94 +1,64 @@
 # flight-advisor
 
-An agent that advises when, from which country and on which travel agency to buy a plane ticket from Paris.
+I want to know **when, from which country and on which agency I should buy a one-way plane ticket from Paris**.
 
-## Goal
-Flight prices change constantly. This project collects prices over time for six routes from Paris (Singapore, New York, Tokyo, Hong Kong, Tel Aviv, Montreal), detects the patterns that are statistically real, and turns them into concrete advice such as "buy in about 3 weeks" or "leave two days earlier to save 80 euros on the flight".
+Flight prices change all the time. The idea is to build a small advisor that I can almost talk to, and that tells me things like "buy in about 3 weeks", "this price is really rare" or "if you leave two days earlier, you save 80 €".
+For that, I first need my own history of prices. So the project starts with a program that collects prices every day.
+
+> **Status: work in progress.** The collection of prices works. The advice part is not done yet.
 
 ## How it will work
-1. **Collection**: a dedicated laptop running Ubuntu records flight prices several times a day.
-2. **Analysis**: statistical tests keep only the factors that have a measurable effect on prices.
-3. **Advice**: a recommendation engine and a conversational interface answer questions in plain language.
 
-# flight-advisor
-
-A personal project to answer a simple question: **when, and from which country, should I buy a one-way flight from Paris?**
-
-The goal is a small, almost conversational advisor that can say things like "prices on this route usually drop 3 weeks before departure", "this offer is unusually cheap" or "leaving 2 days later saves 80 €". To get there, I first need my own price history, so the project starts with a data collector.
-
-> **Status: work in progress.** The collector and the data pipeline work. The advice part does not exist yet.
+1. **Collection**: an old laptop running Ubuntu stays on at home and records flight prices twice a day.
+2. **Analysis**: I keep only the things that really change the price, checked with statistical tests.
+3. **Advice**: the results are turned into simple advice, and later into an interface where I can ask questions.
 
 ## What works today
 
-- **Google Flights connector**: opens a search with Playwright, rejects the cookie banner, waits until the result list stops changing, and reads every flight in one go.
-  On failure it saves a screenshot and the page HTML.
+- **Google Flights connector**: it opens a search with Playwright, refuses the cookies, waits until the list of flights stops moving, and then reads all the flights at once. If something fails, it saves a screenshot and the HTML of the page so I can see what happened.
+- **Parsing**: each flight on the page has a sentence that describes it (its `aria-label`). I cut this sentence into pieces: price and currency, number of stops, airlines, departure and arrival times, duration.
+- **Database**: SQLite, with three tables: `searches` (one line per search), `offers` (one line per flight) and `rates` (exchange rates). When I add columns, a small migration updates old databases without losing anything.
+- **What I collect**: flights from Paris (CDG) to Singapore, New York, Tokyo, Hong Kong, Tel Aviv and Montreal, for six fixed departure dates during French school holidays. The searches are done in a random order, with pauses between them, and a search that fails is tried a second time.
+- **The collector**: the laptop runs the collection twice a day with cron, checks every day that the collection went well, and saves a copy of the database every night.
+- **Exchange rates**: I download the official rates of the European Central Bank to compare prices found in different currencies.
 
-- **Parsing**: each result's accessible label is turned into a structured offer: price and currency, stops, airlines, departure and arrival times, duration.
+## First experiment: does the country I search from change the price?
 
-- **Storage**: SQLite database with 'searches', 'offers' and 'rates' tables, plus a small migration so that old databases keep their data when the schema evolves.
+On Google Flights, you can choose a country (`gl`) and a currency. I searched the same flights from France, the US, China, the UK, India and Japan, a few minutes apart. I searched from France at the beginning **and** at the end, to see how much prices move on their own during the test.
 
-- **Collection plan**: Paris (CDG) to Singapore, New York, Tokyo, Hong Kong, and Montreal, for six fixed departure dates matching French school holidays. Searches run in random order, with pauses between them and there is one retry if there is a failure.
+What I saw for now:
 
-- **Always-on collector**: an old laptop running Ubuntu, a cron job twice a day, a health check and a nightly backup of the database.
-  Another possibility if I end the part of analysis before the database is operational would be to try finding a database from Google Flights itself.
+- The same LOT flight Paris–Tokyo costs **707 USD** on the American page and **4709 CNY** on the Chinese one. With the ECB rate of the day, both are **653 €**.
+- For all the flights found on both the American and the Chinese pages, the price in yuans divided by the price in dollars is always about 6.66. So Google seems to have one price and only convert it, not a different price for each country.
+- Limit of the test: only the `gl` parameter changes, my IP address is still French. To see a real difference between countries, I would need a VPN. I will try this at the end, once the analysis works with searches from France. For now, my code chooses the country with `gl`, so that later I only have to change the way the search is made.
 
-- **Exchange rates**: daily reference rates from the European Central Bank. It is used to compare the different prices between the research from different countries.
-
-## First experiment I did on the pricing: does the country I search from change the price?
-
-Google Flights lets you pick a country ('gl') and a currency. I searched the same flights
-from France, the US, China, the UK, India and Japan, a few minutes apart, with France at the start **and** at the end as a control.
-
-Preliminary observations:
-
-- The same LOT flight Paris–Tokyo was shown at **707 USD** on the US market and **4709 CNY** on the Chinese one.
-  Converted with the ECB rate of the day, both are **653 €**.
-
-- Across all flights common to the US and Chinese markets, the CNY/USD ratio was constant (≈ 6.66).
-  Google seems to set one price and convert it, rather than price each market separately.
-
-- Limitation: only the 'gl' parameter changes. My IP address stays French.
-    If I want to find a real difference between countries, I'll have to use a VPN. I'll try to developp this functionality at the end, if the analysis already works with the research from France. 
-    I will for the moment code everything as if I was searching from different countries, using the 'gl' parameter. I will after change the way of searching from different countries. 
-
-The flight-by-flight comparison with France, including card FX fees, is the next step.
+Next step: compare every flight with the same flight in France, counting the fees my bank card takes when I pay in another currency.
 
 ## Problems I ran into
 
-- **Invisible characters.** Times like '7:40 PM' contained a narrow no-break space (U+202F), and files written on Windows had '\r' line endings that broke the 'uniq' command (to determine exactly how many flights did I found on each research).
-
-- **Browser left open on errors.** When a search failed, the exception stopped the function
-  before 'browser.close()' was reached, so the browser stayed open. Fixed with 'try / finally',
-  which closes it whether the search succeeds or not.
-
-- **Partial results.** Google Flights loads results progressively and rebuilds the list.
-  Reading flights one by one caused timeouts and sometimes only 7 flights out of 21.
-  I now wait until the count is stable for 3 seconds and read all labels in a single call.
-  I found this bug thanks to the experiment, not the daily collection.
-
-- **The collector's clock** was months behind (Ubuntu 26.04 uses chrony, not systemd-timesyncd). It caused a problem to collect the wright information.
-
-- **SSL certificate errors.** On Windows, Python could not verify the ECB website's certificate
-  ('CERTIFICATE_VERIFY_FAILED'). Instead of turning verification off, I gave Python an up-to-date
-  list of trusted certificate authorities with the 'certifi' package.
+- **Invisible characters.** In times like `7:40 PM`, the space before `PM` was not a normal space but a narrow no-break space (U+202F), so my pattern did not find the times. And files written on Windows ended their lines with `\r\n`, so `uniq` (which I used to count how many different flights each search found) saw the same flight as two different ones.
+- **The browser stayed open after an error.** When a search failed, the error stopped the function before `browser.close()`. I fixed it with `try / finally`: the `finally` part always runs, error or not, so the browser is always closed.
+- **Missing flights.** Google Flights shows the results little by little and rebuilds the list while it loads. My code counted the flights and then read them one by one, so the list sometimes changed in between: timeouts, or only 7 flights instead of 21. Now I wait until the number of flights stays the same for 3 seconds, and I read all of them in one go. I found this bug thanks to the experiment.
+- **The laptop's clock** was months late (Ubuntu 26.04 uses chrony and not systemd-timesyncd), so every search would have been saved with a wrong time.
+- **SSL certificate error.** On Windows, Python could not check the certificate of the ECB website (`CERTIFICATE_VERIFY_FAILED`). I did not turn the check off, because then Python would trust any website. Instead, I gave Python a complete list of trusted certificate authorities with the `certifi` package.
 
 ## Project structure
 
 ```
 src/flight_advisor/
-    google_flights.py   build search URLs, handle the cookie banner
+    google_flights.py   builds the search address, handles the cookie banner
     connectors.py       one class per website, all with the same search() method
-    parsing.py          turn a result label into an Offer
-    db.py               SQLite schema, migration, saving a search
+    parsing.py          turns the sentence of a flight into an Offer
+    db.py               database tables, migration, saving a search
     rates.py            ECB exchange rates
 scripts/
-    collect.py          the collection run used by cron
-    run_collect.sh      cron entry point (random delay, virtual env, logs)
-    check_health.py     did the last 24 hours of collection go well? What percentage of error ?
-    db_summary.py       quick overview of a database
+    collect.py          the collection run by cron
+    run_collect.sh      what cron starts (random delay, virtual environment, logs)
+    check_health.py     did the last 24 hours go well? what share of searches failed?
+    db_summary.py       quick look at what is in a database
     experiment.py       the country / currency experiment
-    update_rates.py     download and store today's rates
-    ...                 smaller scripts I used to explore the site step by step
+    update_rates.py     downloads and saves today's rates
+    ...                 smaller scripts I used to discover the website step by step
 ```
 
 ## Running it
@@ -97,31 +67,29 @@ Python 3.10 or later.
 
 ```bash
 python -m venv .venv                      # create a virtual environment
-source .venv/bin/activate                 # activate it (Windows / Git Bash: source .venv/Scripts/activate)
-pip install -e .                          # install the flight_advisor package and Playwright
-python -m playwright install chromium     # download the browser Playwright controls
+source .venv/bin/activate                 # turn it on (Windows / Git Bash: source .venv/Scripts/activate)
+pip install -e .                          # install my package, Playwright and certifi
+python -m playwright install chromium     # download the browser that Playwright controls
 
-python scripts/collect.py --dry-run       # print the 36 planned searches without opening any page
-python scripts/collect.py --limit 2       # run only two real searches, to test
+python scripts/collect.py --dry-run       # show the 36 planned searches without opening any page
+python scripts/collect.py --limit 2       # do only two real searches, to test
 python scripts/db_summary.py              # show what is in the database
 ```
 
-Everything is stored in 'data/' (database, logs, failure screenshots), which is not tracked by Git.
+Everything (database, logs, screenshots of failures) is saved in `data/`, which Git ignores.
 
 ## Next steps
 
-1. Finish the country experiment and decide which markets to follow.
-2. Let the collector run for several weeks.
-3. Analyse how prices move with the time left before departure.
-4. Detect unusually cheap offers and compare nearby dates (±3 days).
-5. Add other sources (agencies) and a simple conversational interface.
+1. Let the collector run for several weeks.
+2. Look at how prices change as the departure gets closer. If my own data takes too long to build up, I could start with a public dataset of flight prices.
+3. Find prices that are unusually low, and compare with the days around (±3 days).
+4. Add other websites (agencies), try a VPN for real countries, and make a simple interface to ask questions.
 
 ## About this project
 
-I built this project to learn web scraping, SQL and data analysis on a problem I care about.
-I used an AI assistant as a tutor along the way; every line was typed, run and debugged by me,
-and I can explain all of it.
+I made this project to learn web scraping, SQL and data analysis on a problem I care about.
+I used an AI assistant as a tutor along the way. I typed, ran and debugged every line myself, and I can explain all of it.
 
-A development log is kept in [DEVLOG.md](DEVLOG.md).
+What I did step by step is in [DEVLOG.md].
 
-*Scraping is done at a low rate, for personal use only.*
+*Searches are done slowly and only for personal use.*
