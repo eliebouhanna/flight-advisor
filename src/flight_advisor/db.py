@@ -30,17 +30,34 @@ CREATE TABLE IF NOT EXISTS offers (
     departure_time TEXT,
     arrival_time TEXT,
     duration_minutes INTEGER,
+    price_amount REAL,
+    currency_name TEXT,
     raw_label TEXT NOT NULL,
     UNIQUE (search_id, raw_label)
 );
+
+CREATE TABLE IF NOT EXISTS rates (
+    rate_date TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    per_eur REAL NOT NULL,
+    PRIMARY KEY (rate_date, currency)
+);
 """
 
+def migrate(connection):
+    columns = [row[1] for row in connection.execute("PRAGMA table_info(offers)")]
+    with connection:
+        if "price_amount" not in columns:
+            connection.execute("ALTER TABLE offers ADD COLUMN price_amount REAL")
+        if "currency_name" not in columns:
+            connection.execute("ALTER TABLE offers ADD COLUMN currency_name TEXT")
 
 def connect(db_path=DB_PATH):
     db_path.parent.mkdir(exist_ok=True)
     connection = sqlite3.connect(db_path)
     connection.execute("PRAGMA foreign_keys = ON")
     connection.executescript(SCHEMA)
+    migrate(connection)
     return connection
 
 def now_utc():
@@ -57,10 +74,12 @@ def save_search(connection, source, origin, destination, departure_date, country
         search_id = cursor.lastrowid
         connection.executemany(
             "INSERT OR IGNORE INTO offers (search_id, price_eur, airlines, stops, departure_time, "
-            "arrival_time, duration_minutes, raw_label) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "arrival_time, duration_minutes, raw_label, price_amount, currency_name) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 (search_id, offer.price_eur, ", ".join(offer.airlines), offer.stops,
-                 offer.departure_time, offer.arrival_time, offer.duration_minutes, offer.raw_label)
+                 offer.departure_time, offer.arrival_time, offer.duration_minutes, offer.raw_label,
+                 offer.price_amount, offer.currency_name)
                 for offer in offers
             ],
         )
