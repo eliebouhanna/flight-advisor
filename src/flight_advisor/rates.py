@@ -7,7 +7,14 @@ import xml.etree.ElementTree as ET
 import certifi
 
 ECB_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
-CURRENCY_NAMES = {"euros": "EUR", "US dollars": "USD", "Chinese yuan": "CNY"}
+CURRENCY_NAMES = {
+    "euros": "EUR",
+    "US dollars": "USD",
+    "Chinese yuan": "CNY",
+    "British pounds": "GBP",
+    "Indian rupees": "INR",
+    "Japanese yen": "JPY",
+}
 SSL_CONTEXT = ssl.create_default_context(cafile=certifi.where())
 
 
