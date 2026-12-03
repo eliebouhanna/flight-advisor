@@ -6,7 +6,7 @@ from datetime import datetime
 
 from dataclasses import dataclass
 
-PRICE_PATTERN = re.compile(r"From (\d+) euros")
+PRICE_PATTERN = re.compile(r"From ([\d,]+) (.+?)\. ")
 STOPS_PATTERN = re.compile(r"(\d+) stops? flight")
 AIRLINES_PATTERN = re.compile(r"flight with (.+?)\. Leaves")
 TIME_PATTERN = re.compile(r"at (\d{1,2}:\d{2})\s([AP]M) on")
@@ -21,12 +21,22 @@ class Offer :
     arrival_time: str | None
     duration_minutes: int | None
     raw_label: str
+    price_amount: float | None = None
+    currency_name: str | None = None
 
-def parse_price(label):
+def parse_price_amount(label):
     match = PRICE_PATTERN.search(label)
     if match is None:
+        return None, None
+    amount = float(match.group(1).replace(",", ""))
+    return amount, match.group(2)
+
+
+def parse_price(label):
+    amount, currency_name = parse_price_amount(label)
+    if currency_name != "euros":
         return None
-    return float(match.group(1))
+    return amount
 
 def parse_stops(label):
     if "Nonstop" in label:
@@ -62,14 +72,17 @@ def parse_duration_minutes(label):
 
 def parse_label(label):
     departure_time, arrival_time = parse_times(label)
+    amount, currency_name = parse_price_amount(label)
     return Offer(
-        price_eur=parse_price(label),
+        price_eur=amount if currency_name == "euros" else None,
         airlines=parse_airlines(label),
         stops=parse_stops(label),
         departure_time=departure_time,
         arrival_time=arrival_time,
         duration_minutes=parse_duration_minutes(label),
-        raw_label=label,)
+        raw_label=label,
+        price_amount=amount,
+        currency_name=currency_name,)
 
 def parse_labels(labels):
     unique_labels = list(dict.fromkeys(labels))
