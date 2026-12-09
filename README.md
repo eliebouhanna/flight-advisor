@@ -65,7 +65,7 @@ scripts/
 
 ## Running it
 
-Python 3.10 or later.
+Python 3.14 or later.
 
 ```bash
 python -m venv .venv                      # create a virtual environment
