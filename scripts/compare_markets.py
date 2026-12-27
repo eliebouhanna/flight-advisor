@@ -9,7 +9,7 @@ from flight_advisor.rates import CURRENCY_NAMES
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EXPERIMENT_DB = REPO_ROOT / "data" / "experiment.db"
-CARD_FEE = 0.02
+CARD_FEE = 0.01
 
 
 def load_rates(connection):
