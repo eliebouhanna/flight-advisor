@@ -13,6 +13,9 @@ from flight_advisor.db import connect, save_search
 ORIGIN = "CDG"
 DESTINATIONS = ["SIN", "JFK", "NRT", "HKG", "TLV", "YUL"]
 HOLIDAY_DATES = [(2, 20), (4, 6), (7, 1), (8, 1), (10, 18), (12, 23)]
+FLEX_DESTINATIONS = ["SIN", "YUL", "JFK"]
+FLEX_CENTER = (6, 5)
+FLEX_DAYS = 3
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LOG_PATH = REPO_ROOT / "data" / "logs" / "collect.log"
 FAILURE_DIR = REPO_ROOT / "data" / "failures"
@@ -28,18 +31,28 @@ def setup_logging():
     )
 
 
+def next_occurrence(today, month, day, min_days):
+    candidate = date(today.year, month, day)
+    if candidate - today < timedelta(days=min_days):
+        candidate = date(today.year + 1, month, day)
+    return candidate
+
+
 def departure_dates(today, min_days=7):
-    dates = []
-    for month, day in HOLIDAY_DATES:
-        candidate = date(today.year, month, day)
-        if candidate - today < timedelta(days=min_days):
-            candidate = date(today.year + 1, month, day)
-        dates.append(candidate.isoformat())
+    dates = [next_occurrence(today, month, day, min_days).isoformat() for month, day in HOLIDAY_DATES]
     return sorted(dates)
+
+
+def flexible_dates(today, min_days=7):
+    month, day = FLEX_CENTER
+    center = next_occurrence(today, month, day, min_days + FLEX_DAYS)
+    return [(center + timedelta(days=offset)).isoformat() for offset in range(-FLEX_DAYS, FLEX_DAYS + 1)]
 
 
 def build_plan(today):
     plan = [(destination, departure_date) for destination in DESTINATIONS for departure_date in departure_dates(today)]
+    plan += [(destination, departure_date) for destination in FLEX_DESTINATIONS for departure_date in flexible_dates(today)]
+    plan = list(dict.fromkeys(plan))
     random.shuffle(plan)
     return plan
 
